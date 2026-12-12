@@ -1,0 +1,56 @@
+:root {
+  --sig-fondo: #f3f1ed; --sig-lateral: #15171c; --sig-lateral-texto: #c9ccd3; --sig-acento: #c8202f; --sig-linea: #e4e1db;
+}
+body { background: var(--sig-fondo); font-size: .92rem; }
+h1 { font-size: 1.3rem; margin: 0; font-weight: 700; }
+h2 { font-size: 1rem; font-weight: 700; margin-bottom: .8rem; display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+code { color: #16181d; font-weight: 700; }
+
+/* acceso */
+.login { min-height: 100vh; display: grid; place-items: center; background: linear-gradient(135deg, #15171c 0 45%, var(--sig-fondo) 45%); }
+.login-card { width: 390px; }
+.logo { display: flex; align-items: center; gap: .6rem; font-weight: 800; letter-spacing: .5px; }
+.logo i { width: 34px; height: 34px; border-radius: 8px; background: var(--sig-acento); display: grid; place-items: center; color: #fff; font-style: normal; }
+
+/* estructura */
+.shell { display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
+.lateral { background: var(--sig-lateral); color: var(--sig-lateral-texto); padding: 20px 14px; display: flex; flex-direction: column; gap: 4px; }
+.lateral .logo { color: #fff; margin: 0 6px 22px; }
+.lateral a { color: var(--sig-lateral-texto); text-decoration: none; padding: 9px 12px; border-radius: 8px; display: flex; justify-content: space-between; }
+.lateral a:hover { background: #ffffff10; }
+.lateral a.on { background: #ffffff1c; color: #fff; font-weight: 600; }
+.lateral a span { font-size: 10px; opacity: .6; }
+.lateral .pie { margin-top: auto; font-size: 12px; padding: 0 8px; }
+.lateral .pie .btn { width: 100%; margin-top: 8px; }
+.cabecera { display: flex; justify-content: space-between; align-items: center; padding: 18px 28px; border-bottom: 1px solid var(--sig-linea); background: #faf9f7; }
+.migas { font-size: 12px; color: #6b6f78; }
+.principal { padding: 24px 28px; }
+.card { border-color: var(--sig-linea); border-radius: 12px; }
+.table { font-size: .85rem; margin: 0; }
+.table th { font-size: .7rem; text-transform: uppercase; letter-spacing: .4px; color: #6b6f78; font-weight: 600; }
+.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.bajo td { background: #fff3f3 !important; }
+.badge { font-weight: 600; }
+
+/* estados del pedido */
+.est-REGISTRADO { background: #eceae6; color: #555; } .est-VALIDADO { background: #e5edfd; color: #1d4ed8; }
+.est-PREPARACION { background: #fdf1d8; color: #9a6200; } .est-DESPACHADO, .est-EN_TRANSITO { background: #efe8fc; color: #6d3fc4; }
+.est-ENTREGADO { background: #e4f4eb; color: #1f7a4d; } .est-ANULADO { background: #fde8e8; color: #b4232a; }
+
+/* resumen, indicadores y tablero */
+.resumen > div:not(.alert) { display: flex; justify-content: space-between; padding: 5px 0; }
+.resumen .total { border-top: 1px solid var(--sig-linea); margin-top: 8px; padding-top: 12px; font-size: 1.15rem; font-weight: 700; }
+.kpi { border-left: 4px solid #16181d; }
+.kpi b { display: block; font-size: 1.8rem; margin: 4px 0 0; }
+.kpi.r { border-left-color: var(--sig-acento); } .kpi.a { border-left-color: #1d4ed8; } .kpi.m { border-left-color: #c98a12; }
+.tablero { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.columna { background: #ebe8e2; border-radius: 12px; padding: 12px; min-height: 320px; }
+.columna h3 { font-size: .75rem; text-transform: uppercase; margin: 0 0 10px; color: #4a4e57; display: flex; justify-content: space-between; font-weight: 700; }
+.tarjeta { background: #fff; border-radius: 9px; padding: 10px; margin-bottom: 10px; border: 1px solid var(--sig-linea); font-size: .8rem; }
+.linea-tiempo { list-style: none; padding: 0; margin: 0; }
+.linea-tiempo li { padding: 0 0 14px 18px; border-left: 2px solid var(--sig-linea); position: relative; }
+.linea-tiempo li::before { content: ""; position: absolute; left: -6px; top: 3px; width: 10px; height: 10px; border-radius: 50%; background: #16181d; }
+.barra { height: 6px; background: #eee; border-radius: 9px; overflow: hidden; margin-top: 5px; }
+.barra i { display: block; height: 100%; background: var(--sig-acento); }
+.vacio { padding: 26px; text-align: center; color: #6b6f78; }
+@media (max-width: 900px) { .shell { grid-template-columns: 1fr; } .lateral { flex-direction: row; flex-wrap: wrap; } .tablero { grid-template-columns: 1fr 1fr; } }

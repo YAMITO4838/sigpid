@@ -1,0 +1,5 @@
+target/
+mysql-data/
+*.log
+# instrucciones del ZIP con la app ya compilada (en el repositorio aplica el README)
+INSTRUCCIONES.txt

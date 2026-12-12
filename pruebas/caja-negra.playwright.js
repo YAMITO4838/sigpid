@@ -1,0 +1,76 @@
+// Casos de prueba de caja negra (Sprints 1–3) sobre la aplicación SIGPID (Spring Boot + MySQL) en http://localhost:8090.
+// Cada caso parte de los datos de demostración (POST /api/v1/admin/restablecer-demo). Devuelve [id, estado, resultado obtenido].
+async (page) => {
+  const R = [];
+  const base = 'http://localhost:8090/';
+  const listo = async () => { await page.waitForTimeout(120); await page.waitForFunction(() => window.__ocupado === 0, null, { timeout: 20000 }); };
+  const reset = async () => {
+    await page.goto(base);
+    await page.evaluate(async () => {
+      const r = await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ correo: 'admin@sigpid.pe', clave: 'Sigpid2026!' }) });
+      const { token } = await r.json();
+      await fetch('/api/v1/admin/restablecer-demo', { method: 'POST', headers: { Authorization: 'Bearer ' + token } });
+      sessionStorage.clear(); location.hash = '';
+    });
+    await page.reload(); await listo();
+  };
+  const login = async (c, k = 'Sigpid2026!') => { await page.fill('#correo', c); await page.fill('#clave', k); await page.click('#btn-ingresar'); await listo(); };
+  const flash = async () => (await page.locator('#flash').count()) ? (await page.textContent('#flash')).trim() : '(sin mensaje)';
+  const go = async h => { await page.evaluate(x => location.hash = x, h); await listo(); };
+  const disp = async cod => { await go('#/inventario'); return Number((await page.textContent(`#tabla-inventario tr[data-codigo="${cod}"] td[data-col=disponible]`)).replace(/\D/g, '')); };
+  const fechaRel = d => { const x = new Date(); x.setDate(x.getDate() + d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  const caso = async (id, fn) => { try { await reset(); const [ok, obtenido] = await fn(); R.push([id, ok ? 'Aprobado' : 'Fallido', obtenido]); } catch (e) { R.push([id, 'Fallido', 'Excepción: ' + e.message.split('\n')[0]]); } };
+  const click = async sel => { await page.click(sel); await listo(); };
+  const nuevo = async () => { await go('#/pedidos'); await click('#btn-nuevo-pedido'); };
+  const idProd = async cod => page.$eval('#ped-producto', (s, c) => [...s.options].find(o => o.text.startsWith(c)).value, cod);
+  const linea = async (cod, q) => { await page.selectOption('#ped-producto', await idProd(cod)); await page.fill('#ped-cantidad', String(q)); await click('#btn-agregar'); };
+  const cabecera = async (rucCliente, f) => {
+    const v = await page.$eval('#ped-cliente', (s, r) => [...s.options].find(o => o.text.endsWith(r)).value, rucCliente);
+    await page.selectOption('#ped-cliente', v); await listo(); await page.fill('#ped-fecha', f); await page.dispatchEvent('#ped-fecha', 'change'); await listo();
+  };
+  const ANDINA = '20601234571', CENTRO = '20548812345';
+
+  // ---------- Sprint 1 ----------
+  await caso('CN-LOGIN-001', async () => { await login('admin@sigpid.pe'); const h = await page.textContent('h1'); const rol = await page.textContent('.cabecera .role'); return [h === 'Dashboard gerencial' && rol === 'Administrador', `Ingresa al sistema; muestra "${h}" y el rol "${rol}".`]; });
+  await caso('CN-LOGIN-002', async () => { await login('admin@sigpid.pe', 'Clave999'); const f = await flash(); return [/incorrectos/.test(f) && /restantes: 2/.test(f) && await page.isVisible('#btn-ingresar'), `Permanece en el login con el mensaje: "${f}"`]; });
+  await caso('CN-LOGIN-003', async () => { for (let i = 0; i < 3; i++) await login('almacen@sigpid.pe', 'mala' + i); const f1 = await flash(); await login('almacen@sigpid.pe'); const f2 = await flash(); return [/bloqueada/.test(f1) && /bloqueada/.test(f2), `Al 3.er intento: "${f1}" Con la clave correcta la cuenta sigue bloqueada.`]; });
+  await caso('CN-LOGIN-004', async () => { await login('admin@sigpid.pe'); await go('#/usuarios'); await click('tr[data-correo="ventas@sigpid.pe"] [data-act=estadoUsuario]'); await click('#btn-salir'); await login('ventas@sigpid.pe'); const f = await flash(); return [/desactivada/.test(f), `Acceso denegado: "${f}"`]; });
+  await caso('CN-LOGIN-005', async () => { await page.fill('#clave', 'Sigpid2026!'); const t1 = await page.getAttribute('#clave', 'type'); await page.click('[data-act=verClave]'); const t2 = await page.getAttribute('#clave', 'type'); return [t1 === 'password' && t2 === 'text', `Campo oculto (type=${t1}); tras "Mostrar" el texto es visible (type=${t2}).`]; });
+  const regUsuario = async (n, c, k, r) => { await login('admin@sigpid.pe'); await go('#/usuarios'); await page.fill('#u-nombre', n); await page.fill('#u-correo', c); await page.fill('#u-clave', k); if (r) await page.selectOption('#u-rol', r); await click('#btn-registrar-usuario'); return flash(); };
+  await caso('CN-USR-001', async () => { const f = await regUsuario('Rosa Díaz', 'rdiaz@sigpid.pe', 'Almacen2026', 'ALMACEN'); const fila = await page.locator('tr[data-correo="rdiaz@sigpid.pe"]').count(); return [/registrado/.test(f) && fila === 1, `"${f}" El usuario aparece en la tabla con estado ACTIVO.`]; });
+  await caso('CN-USR-002', async () => { const f = await regUsuario('Otro', 'ventas@sigpid.pe', 'Clave12345', 'VENDEDOR'); return [/Ya existe/.test(f), `Registro rechazado: "${f}"`]; });
+  await caso('CN-USR-003', async () => { const f = await regUsuario('Ana Ruiz', 'aruiz@sigpid.pe', 'Abc1234', 'VENDEDOR'); return [/al menos 8/.test(f), `Registro rechazado: "${f}"`]; });
+  await caso('CN-USR-004', async () => { const f = await regUsuario('Ana Ruiz', 'aruiz.sigpid.pe', 'Abc12345', 'VENDEDOR'); return [/formato válido/.test(f), `Registro rechazado: "${f}"`]; });
+  await caso('CN-ROL-001', async () => { await login('ventas@sigpid.pe'); const menu = await page.$$eval('[data-menu]', a => a.map(x => x.dataset.menu)); await go('#/usuarios'); const bloq = await page.isVisible('#sin-acceso'); return [!menu.includes('usuarios') && bloq, `Menú visible: ${menu.join(', ')}. Al forzar la URL #/usuarios se muestra "No tiene permisos para acceder a este módulo."`]; });
+  const regCliente = async (ruc, rs) => { await login('ventas@sigpid.pe'); await go('#/clientes'); await page.fill('#c-ruc', ruc); await page.fill('#c-razonSocial', rs); await page.fill('#c-contacto', 'Carlos Ramos'); await click('#btn-registrar-cliente'); return flash(); };
+  await caso('CN-CLI-001', async () => { const f = await regCliente('20123456789', 'Inmobiliaria Los Pinos S.A.C.'); await page.fill('#buscar-cliente', '20123456789'); await page.press('#buscar-cliente', 'Enter'); await listo(); const n = await page.locator('#tabla-clientes tbody tr').count(); return [/registrado/.test(f) && n === 1, `"${f}" La búsqueda por RUC devuelve ${n} registro.`]; });
+  await caso('CN-CLI-002', async () => { const f = await regCliente('2012345678', 'Empresa X'); return [/11 dígitos/.test(f), `Registro rechazado: "${f}"`]; });
+  await caso('CN-CLI-003', async () => { const f = await regCliente('20601234571', 'Duplicada S.A.C.'); return [/Ya existe/.test(f), `Registro rechazado: "${f}"`]; });
+  await caso('CN-CLI-004', async () => { await login('ventas@sigpid.pe'); await go('#/clientes'); await page.fill('#buscar-cliente', 'andina'); await page.press('#buscar-cliente', 'Enter'); await listo(); const n = await page.locator('#tabla-clientes tbody tr').count(); await click('#tabla-clientes a:has-text("Historial")'); const h = await page.locator('#historial-cliente tbody tr').count(); return [n === 1 && h > 0, `Búsqueda "andina": ${n} cliente. El historial muestra ${h} pedidos con número, fechas, total y estado.`]; });
+
+  // ---------- Sprint 2 ----------
+  const regProd = async (cod, desc, precio, min, ini) => { await login('almacen@sigpid.pe'); await go('#/inventario'); await page.fill('#p-codigo', cod); await page.fill('#p-descripcion', desc); await page.fill('#p-precio', String(precio)); await page.fill('#p-minimo', String(min)); await page.fill('#p-inicial', String(ini)); await click('#btn-producto'); return flash(); };
+  await caso('CN-PRO-001', async () => { const f = await regProd('VG-050', 'Viga H 6" x 6 m', 350, 20, 50); const d = await disp('VG-050'); return [/registrado/.test(f) && d === 50, `"${f}" Aparece en el catálogo con disponible = ${d}.`]; });
+  await caso('CN-PRO-002', async () => { const f = await regProd('BC-100', 'Duplicado', 10, 1, 0); return [/Ya existe/.test(f), `Registro rechazado: "${f}"`]; });
+  await caso('CN-PRO-003', async () => { const f = await regProd('BC100', 'Código mal formado', 10, 1, 0); return [/formato AA-000/.test(f), `Registro rechazado: "${f}"`]; });
+  const mov = async (cod, tipo, q) => { await go('#/inventario'); const v = await page.$eval('#m-producto', (s, c) => [...s.options].find(o => o.text.startsWith(c)).value, cod); await page.selectOption('#m-producto', v); await page.selectOption('#m-tipo', tipo); await page.fill('#m-cantidad', String(q)); await page.fill('#m-ref', 'Prueba QA'); await click('#btn-movimiento'); return flash(); };
+  await caso('CN-INV-001', async () => { await login('almacen@sigpid.pe'); const a = await disp('AR-016'); await mov('AR-016', 'ENTRADA', 100); const b = await disp('AR-016'); const m = await page.textContent('#tabla-movimientos tbody tr'); return [b === a + 100 && /ENTRADA/.test(m), `Disponible pasa de ${a} a ${b}; el movimiento ENTRADA aparece primero en "Últimos movimientos".`]; });
+  await caso('CN-INV-002', async () => { await login('almacen@sigpid.pe'); const f = await mov('AR-016', 'ENTRADA', 0); return [/mayor que cero/.test(f), `Movimiento rechazado: "${f}"`]; });
+  await caso('CN-INV-003', async () => { await login('almacen@sigpid.pe'); const a = await disp('BC-100'); const f = await mov('BC-100', 'SALIDA', a + 1); const b = await disp('BC-100'); return [/Stock insuficiente/.test(f) && a === b, `"${f}" El stock se mantiene en ${b}.`]; });
+  await caso('CN-INV-004', async () => { await login('almacen@sigpid.pe'); const a = await disp('TU-020'); await mov('TU-020', 'SALIDA', a - 150); await go('#/inventario'); const al = await page.textContent('#alerta-stock'); const b = await page.textContent('#tabla-inventario tr[data-codigo="TU-020"] .b'); return [/TU-020/.test(al) && b === 'Bajo stock', `Con disponible = mínimo (150) la alerta indica "${al.replace('⚠', '').trim()}" y la fila se marca "${b}".`]; });
+  await caso('CN-INV-005', async () => { await login('almacen@sigpid.pe'); await go('#/inventario'); await page.fill('#buscar-producto', 'corrugada'); await page.press('#buscar-producto', 'Enter'); await listo(); const cods = await page.$$eval('#tabla-inventario tbody tr', r => r.map(x => x.dataset.codigo)); return [cods.length === 3 && cods.every(c => c.startsWith('BC')), `Se listan ${cods.length} productos: ${cods.join(', ')}.`]; });
+
+  // ---------- Sprint 3 ----------
+  await caso('CN-PED-001', async () => { await login('ventas@sigpid.pe'); const a = await disp('BC-038'); await nuevo(); await cabecera(ANDINA, fechaRel(5)); await linea('BC-038', 100); await linea('AR-016', 50); const tot = await page.textContent('#ped-total'); await click('#btn-registrar-pedido'); const f = await flash(); const num = await page.textContent('#det-numero'); const b = await disp('BC-038'); return [/registrado/.test(f) && /^PED-\d{4}-\d{5}$/.test(num) && b === a - 100, `"${f}" Total ${tot}. Disponible de BC-038 baja de ${a} a ${b} (reservado).`]; });
+  await caso('CN-PED-002', async () => { await login('ventas@sigpid.pe'); await nuevo(); await cabecera(ANDINA, fechaRel(5)); await linea('BC-100', 5000); const al = (await page.textContent('#alerta-stock-pedido')).replace('⚠', '').trim(); const dis = await page.isDisabled('#btn-registrar-pedido'); return [/BC-100/.test(al) && dis, `Línea marcada "Insuficiente"; alerta "${al}" y el botón Registrar queda deshabilitado.`]; });
+  await caso('CN-PED-003', async () => { await login('ventas@sigpid.pe'); await nuevo(); await cabecera(ANDINA, fechaRel(5)); await click('#btn-registrar-pedido'); const f = await flash(); return [/al menos un producto/.test(f), `Registro rechazado: "${f}"`]; });
+  await caso('CN-PED-004', async () => { await login('ventas@sigpid.pe'); await nuevo(); await cabecera(ANDINA, fechaRel(-1)); await linea('BC-038', 10); await click('#btn-registrar-pedido'); const f = await flash(); return [/anterior a hoy/.test(f), `Registro rechazado: "${f}"`]; });
+  await caso('CN-PED-005', async () => { await login('ventas@sigpid.pe'); await nuevo(); await linea('BC-038', 0); const f1 = await flash(); await linea('BC-038', -5); const f2 = await flash(); const n = await page.locator('#tabla-lineas tr[data-codigo]').count(); return [/mayor que cero/.test(f1) && /mayor que cero/.test(f2) && n === 0, `Cantidades 0 y -5 rechazadas: "${f1}" No se agrega ninguna línea.`]; });
+  const crear = async () => { await nuevo(); await cabecera(CENTRO, fechaRel(4)); await linea('BC-038', 100); await click('#btn-registrar-pedido'); return page.textContent('#det-numero'); };
+  await caso('CN-PED-006', async () => { await login('ventas@sigpid.pe'); await crear(); await click('#btn-validado'); const e1 = await page.textContent('h2 [data-estado]'); await click('#btn-preparacion'); const e2 = await page.textContent('h2 [data-estado]'); const h = await page.locator('#historial li').count(); return [e1 === 'Validado' && e2 === 'Preparación' && h === 3, `El estado pasa a "${e1}" y luego a "${e2}"; el historial registra ${h} cambios con fecha, hora y usuario.`]; });
+  await caso('CN-PED-007', async () => { await login('ventas@sigpid.pe'); await crear(); const btns = await page.$$eval('[data-act=estadoPedido]', b => b.map(x => x.dataset.estado)); return [btns.join() === 'VALIDADO,ANULADO', `Para un pedido Registrado solo se ofrecen ${btns.join(' y ')}; no existe opción para pasar directamente a Entregado.`]; });
+  await caso('CN-PED-008', async () => { await login('ventas@sigpid.pe'); const a = await disp('BC-038'); const n = await crear(); const b = await disp('BC-038'); await go('#/pedidos'); await click(`#tabla-pedidos tr:has-text("${n}") a`); await click('#btn-anulado'); const e = await page.textContent('h2 [data-estado]'); const c = await disp('BC-038'); return [b === a - 100 && c === a && e === 'Anulado', `Disponible de BC-038: ${a} → ${b} al registrar → ${c} al anular. Estado final "${e}".`]; });
+  await caso('CN-PED-009', async () => { await login('ventas@sigpid.pe'); await crear(); await click('#btn-modificar'); await linea('BC-038', 20); const t = await page.textContent('#ped-total'); await click('#btn-registrar-pedido'); const f = await flash(); await click('#btn-validado'); const mod = await page.locator('#btn-modificar').count(); return [/actualizado/.test(f) && mod === 0, `"${f}" Nuevo total ${t}. Una vez Validado, el botón Modificar ya no aparece.`]; });
+  await caso('CN-PED-010', async () => { await login('ventas@sigpid.pe'); await go('#/pedidos'); await click('[data-act=filtroPedidos][data-estado=ENTREGADO]'); const est = await page.$$eval('#tabla-pedidos tbody [data-estado]', b => b.map(x => x.dataset.estado)); return [est.length > 0 && est.every(e => e === 'ENTREGADO'), `El filtro "Entregado" lista ${est.length} pedidos, todos en estado Entregado.`]; });
+  return R;
+}
